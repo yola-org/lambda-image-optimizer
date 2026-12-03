@@ -91,7 +91,7 @@ build:
 docker-build-push:
   extends: [.docker-build-push-ecr, .release-on-app-change]
   variables:
-    DOCKER_IMAGE_NAME: "vestio/image-optimizer"
+    DOCKER_IMAGE_NAME: "vestyy/listing-processor-function"
 
 git-tag:
   extends: [.version:tag, .release-on-app-change]
@@ -108,5 +108,5 @@ update-aws-infra:
     - job: docker-build-push
   variables:
     INFRA_PROJECT_PATH: "aws-infra"
-    INFRA_COMPONENT: "image-optimizer"
-    INFRA_TF_VAR_KEY: "image_optimizer_image_tag"
+    INFRA_COMPONENT: "listing-processor-function"
+    INFRA_TF_VAR_KEY: "listing_processor_image_tag"

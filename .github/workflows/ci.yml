@@ -1,4 +1,4 @@
-# Image optimizer Lambda pipeline.
+# Listing processor Lambda pipeline.
 #
 # Shared logic lives in yola-org/shared-workflows. Verification jobs run
 # concurrently. Release jobs run on pushes to main.
@@ -103,7 +103,7 @@ jobs:
       needs.jacoco.result == 'success'
     uses: yola-org/shared-workflows/.github/workflows/reusable-docker-ecr.yml@main
     with:
-      image-name: vestyy/image-optimizer
+      image-name: vestyy/listing-processor-function
       platforms: linux/amd64
       provenance: 'false'
       version: ${{ needs.version.outputs.version }}
@@ -144,8 +144,8 @@ jobs:
       - name: Bump image tag in aws-infra
         uses: yola-org/shared-workflows/.github/actions/bump-infra-tag@main
         with:
-          component: image-optimizer
-          tf-var-key: image_optimizer_image_tag
+          component: listing-processor-function
+          tf-var-key: listing_processor_image_tag
           version: ${{ needs.version.outputs.version }}
           repository: yola-org/aws-infra
           target-branch: dev
