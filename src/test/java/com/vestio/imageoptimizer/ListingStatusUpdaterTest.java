@@ -35,6 +35,7 @@ class ListingStatusUpdaterTest {
 
     @Test
     void publishesListingOnlyWhenEveryAssetIsReadyAndDoesNotDuplicateNotification() {
+        var events = mock(org.springframework.context.ApplicationEventPublisher.class);
         UUID listingId = UUID.randomUUID();
         UUID userId = UUID.randomUUID();
         UUID first = UUID.randomUUID();
@@ -47,6 +48,8 @@ class ListingStatusUpdaterTest {
                 .setProperty("hibernate.connection.url", "jdbc:h2:mem:listing-optimizer;MODE=PostgreSQL")
                 .setProperty("hibernate.hbm2ddl.auto", "create-drop").buildSessionFactory()) {
             factory.inTransaction(session -> {
+                session.createNativeMutationQuery("CREATE TABLE users(id UUID PRIMARY KEY, email VARCHAR(255))").executeUpdate();
+                session.createNativeMutationQuery("INSERT INTO users(id,email) VALUES (:id,'seller@example.com')").setParameter("id", userId).executeUpdate();
                 session.createNativeMutationQuery("INSERT INTO listings(id,status,title,user_id) VALUES (:id,'AWAITING_ASSETS','My shirt',:userId)")
                         .setParameter("id", listingId).setParameter("userId", userId).executeUpdate();
                 List<UUID> assets = List.of(first, second);
@@ -56,21 +59,21 @@ class ListingStatusUpdaterTest {
                 }
             });
             ready.add(first);
-            factory.inTransaction(session -> update(session, optimizer, publisher, listingId));
-            verifyNoInteractions(publisher);
+            factory.inTransaction(session -> update(session, optimizer, publisher, events, listingId));
+            verifyNoInteractions(publisher, events);
             factory.inTransaction(session -> assertEquals("AWAITING_ASSETS",
                     session.createNativeQuery("SELECT status FROM listings", String.class).getSingleResult()));
             ready.add(second);
             when(publisher.dispatchNotificationEvent(any()))
                     .thenReturn(CompletableFuture.failedFuture(new IllegalStateException("AppSync unavailable")))
                     .thenReturn(CompletableFuture.completedFuture(null));
-            assertThrows(CompletionException.class, () -> factory.inTransaction(session -> update(session, optimizer, publisher, listingId)));
+            assertThrows(CompletionException.class, () -> factory.inTransaction(session -> update(session, optimizer, publisher, events, listingId)));
             factory.inTransaction(session -> {
                 assertEquals("AWAITING_ASSETS", session.createNativeQuery("SELECT status FROM listings", String.class).getSingleResult());
                 assertEquals(0L, session.createQuery("select count(n) from Notification n", Long.class).getSingleResult());
             });
-            factory.inTransaction(session -> update(session, optimizer, publisher, listingId));
-            factory.inTransaction(session -> update(session, optimizer, publisher, listingId));
+            factory.inTransaction(session -> update(session, optimizer, publisher, events, listingId));
+            factory.inTransaction(session -> update(session, optimizer, publisher, events, listingId));
             factory.inTransaction(session -> {
                 assertEquals("AVAILABLE", session.createNativeQuery("SELECT status FROM listings", String.class).getSingleResult());
                 Notification saved = session.createQuery("from Notification", Notification.class).getSingleResult();
@@ -79,13 +82,20 @@ class ListingStatusUpdaterTest {
                 assertEquals(userId, saved.getUserId());
                 assertEquals(Map.of("listingTitle", "My shirt"), saved.getPayload());
             });
+            var email = org.mockito.ArgumentCaptor.forClass(ListingPublishedEmail.class);
+            verify(events).publishEvent(email.capture());
+            assertEquals(listingId, email.getValue().listingId());
+            assertEquals("seller@example.com", email.getValue().recipient());
+            assertEquals("My shirt", email.getValue().title());
+            factory.inTransaction(session -> assertEquals(
+                    session.createQuery("from Notification", Notification.class).getSingleResult().getId(), email.getValue().deliveryId()));
             verify(publisher, times(2)).dispatchNotificationEvent(argThat(notification ->
                     notification.getType() == NotificationType.LISTING_PUBLISHED
                             && listingId.equals(notification.getListingId())));
         }
     }
 
-    private static void update(Session session, ImageOptimizer optimizer, AppSyncEventsPublisher publisher, UUID listingId) {
+    private static void update(Session session, ImageOptimizer optimizer, AppSyncEventsPublisher publisher, org.springframework.context.ApplicationEventPublisher events, UUID listingId) {
         NotificationRepository repository = mock(NotificationRepository.class);
         when(repository.saveAndFlush(any(Notification.class))).thenAnswer(invocation -> {
             Notification notification = invocation.getArgument(0);
@@ -93,7 +103,7 @@ class ListingStatusUpdaterTest {
             session.flush();
             return notification;
         });
-        new ListingStatusUpdater(session, optimizer, new NotificationService(repository, JsonMapper.builder().build(), publisher)).markAvailableWhenReady(listingId);
+        new ListingStatusUpdater(session, optimizer, new NotificationService(repository, JsonMapper.builder().build(), publisher), events).markAvailableWhenReady(listingId);
     }
 
     private static S3Client s3WithRenditions(UUID listingId, Set<UUID> readyAssets) {

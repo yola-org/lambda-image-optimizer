@@ -43,7 +43,12 @@ a matching value are checked before reuse or listing publication.
 
 Confirmed violations change the listing to the shared `ListingStatus.REJECTED_CONTENT`
 status and complete the SQS record after the database commit. Duplicate messages
-for a refused listing are skipped. Removed assets cannot reject the current
+do not send another notification. The owner receives a `listing-refused`
+notification through AppSync with `listingId` and `payload.listingTitle`.
+If AppSync publication fails, the rejection and saved notification roll back
+so SQS can retry. Deploy the backend with `vestio-common` 0.10.0 (which adds
+`LISTING_REFUSED`) before deploying this Lambda.
+Messages for a refused listing are skipped. Removed assets cannot reject the current
 listing; uploading replacement assets starts a new `AWAITING_ASSETS` cycle.
 Rekognition, image processing, and database failures still fail the SQS record
 and follow the queue's retry/dead-letter policy. Refusal sends no publication
@@ -164,3 +169,20 @@ Alternatively, set `GITHUB_ACTOR` and `PACKAGES_READ_TOKEN` (or `GITHUB_TOKEN`).
 CI passes `PACKAGES_READ_TOKEN`, falling back to `INFRA_GITHUB_TOKEN`. Configure
 a token with `read:packages` and access to the `yola-org/vestio-common` package.
 The reusable Gradle workflows in `shared-workflows` must include package authentication.
+
+## Listing publication email
+
+After all assets pass moderation and have their renditions, the optimizer commits
+`AVAILABLE` and the existing publication notification, then invokes the separate
+email Lambda directly (`InvocationType=Event`). The recipient is snapshotted from
+`users.email` inside the publication transaction. The notification UUID is the
+stable delivery ID, so duplicate asset jobs do not create another email request;
+a later republication gets a new ID. Rejected/incomplete listings request no mail.
+
+Set `EMAIL_LAMBDA_FUNCTION_NAME` to the email Lambda's `live` alias ARN; Terraform
+injects it and grants this function invoke access to that alias only. Set
+`EMAIL_ENABLED=false` to disable requests. Templates, Resend credentials and
+provider delivery live in `lambda-email`. Email enqueue failures are logged by
+listing ID and do not undo publication. Accepted requests use the email Lambda's
+retry/failure destination. There is no database outbox, so an initial invocation
+failure or process crash after commit can lose an email request.
