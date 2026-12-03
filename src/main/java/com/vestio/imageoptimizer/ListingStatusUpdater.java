@@ -13,11 +13,13 @@ class ListingStatusUpdater {
     private final EntityManager entityManager;
     private final ImageOptimizer optimizer;
     private final NotificationService notificationService;
+    private final org.springframework.context.ApplicationEventPublisher events;
 
-    ListingStatusUpdater(EntityManager entityManager, ImageOptimizer optimizer, NotificationService notificationService) {
+    ListingStatusUpdater(EntityManager entityManager, ImageOptimizer optimizer, NotificationService notificationService, org.springframework.context.ApplicationEventPublisher events) {
         this.entityManager = entityManager;
         this.optimizer = optimizer;
         this.notificationService = notificationService;
+        this.events = events;
     }
 
     @Transactional
@@ -46,7 +48,13 @@ class ListingStatusUpdater {
         }
         if (listing.assetKeys().stream().allMatch(assetId -> optimizer.ensureListingAssetRenditions(listingId, assetId))) {
             listing.markAvailable();
-            notificationService.notifyUserListingPublished(listing.userId(), listing.title(), listingId);
+            var notification = notificationService.notifyUserListingPublished(listing.userId(), listing.title(), listingId);
+            // Snapshot recipient inside this transaction; delivery starts only after commit.
+            var recipients = entityManager.createNativeQuery("SELECT email FROM users WHERE id = :id", String.class)
+                    .setParameter("id", listing.userId()).getResultList();
+            if (!recipients.isEmpty()) {
+                events.publishEvent(new ListingPublishedEmail(notification.getId(), (String) recipients.getFirst(), listingId, listing.title()));
+            }
         }
     }
 }

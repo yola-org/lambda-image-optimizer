@@ -103,7 +103,7 @@ jobs:
       needs.jacoco.result == 'success'
     uses: yola-org/shared-workflows/.github/workflows/reusable-docker-ecr.yml@main
     with:
-      image-name: vestio/image-optimizer
+      image-name: vestyy/image-optimizer
       platforms: linux/amd64
       provenance: 'false'
       version: ${{ needs.version.outputs.version }}

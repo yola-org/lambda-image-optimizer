@@ -98,7 +98,7 @@ class ListingRejectionTest {
             return notification;
         });
         return new ListingStatusUpdater(session, optimizer,
-                new NotificationService(repository, JsonMapper.builder().build(), publisher));
+                new NotificationService(repository, JsonMapper.builder().build(), publisher), mock(org.springframework.context.ApplicationEventPublisher.class));
     }
 
     private static String status(Session session) {
