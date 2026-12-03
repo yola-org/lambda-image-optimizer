@@ -1,4 +1,4 @@
-# Lambda image optimizer
+# Listing processor function
 
 The Java 25 Spring Boot image optimizer runs as an SQS-triggered Lambda or as a command-line job. It converts listing images to WebP and uses Hibernate to advance listing status.
 
@@ -117,7 +117,7 @@ The backend status column is already a string; no database migration is required
 
 ```bash
 ./gradlew build
-docker build -f docker/Dockerfile -t image-optimizer .
+docker build -f docker/Dockerfile -t vestyy/listing-processor-function .
 ```
 
 Run the same workflow with the Spring Boot `CommandLineRunner` by setting `S3_ASSETS_BUCKET`, `APP_ENV`, and the AWS SDK region and credentials for the chosen environment:
@@ -135,7 +135,7 @@ GitHub Actions CI is configured in `.github/workflows/ci.yml`.
 - **Pushes to `main`:** After the release gate and verification jobs succeed, the workflow runs the release jobs:
   1. `docker`: Builds and pushes the Docker container image to Amazon ECR.
   2. `tag`: Creates and pushes the git release tag.
-  3. `infra-bump`: Opens a PR against `yola-org/aws-infra` to bump `image_optimizer_image_tag`.
+  3. `infra-bump`: Opens a PR against `yola-org/aws-infra` to bump `listing_processor_image_tag`.
 
 
 ## Shared notification contract
@@ -182,7 +182,7 @@ a later republication gets a new ID. Rejected/incomplete listings request no mai
 Set `EMAIL_LAMBDA_FUNCTION_NAME` to the email Lambda's `live` alias ARN; Terraform
 injects it and grants this function invoke access to that alias only. Set
 `EMAIL_ENABLED=false` to disable requests. Templates, Resend credentials and
-provider delivery live in `lambda-email`. Email enqueue failures are logged by
+provider delivery live in `email-function`. Email enqueue failures are logged by
 listing ID and do not undo publication. Accepted requests use the email Lambda's
 retry/failure destination. There is no database outbox, so an initial invocation
 failure or process crash after commit can lose an email request.
