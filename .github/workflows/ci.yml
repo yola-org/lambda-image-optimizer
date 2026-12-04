@@ -149,6 +149,6 @@ jobs:
           version: ${{ needs.version.outputs.version }}
           repository: yola-org/aws-infra
           target-branch: dev
-          target-file: envs/dev/terraform.tfvars
+          target-file: release.tfvars
           env-label: dev
           token: ${{ secrets.INFRA_GITHUB_TOKEN }}
